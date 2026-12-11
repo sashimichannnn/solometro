@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <meta name="description" content="東京メトロのバリアフリールート案内。駅員さんなしで乗れるルート、基準を満たす号車・扉、駅構内の動き（EV回数・所要時間と階の断面図）、地上の段差なし出入口を表示します。" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%23f6f1e9%27%2F%3E%3Ccircle%20cx%3D%2730%27%20cy%3D%2738%27%20r%3D%2717%27%20fill%3D%27none%27%20stroke%3D%27%230d9488%27%20stroke-width%3D%276%27%2F%3E%3Ccircle%20cx%3D%2729%27%20cy%3D%2713%27%20r%3D%275%27%20fill%3D%27%233730a3%27%2F%3E%3Cpath%20d%3D%27M30%2019%20L28.5%2034%20L42%2035.5%20L46%2048%20M29.5%2026%20L39%2030%27%20fill%3D%27none%27%20stroke%3D%27%233730a3%27%20stroke-width%3D%274.5%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%23f6f1e9%27%2F%3E%3Ctext%20x%3D%2732%27%20y%3D%2746%27%20text-anchor%3D%27middle%27%20font-family%3D%27Hiragino%20Sans%2C%20Noto%20Sans%20JP%2C%20sans-serif%27%20font-size%3D%2738%27%20font-weight%3D%27800%27%20fill%3D%27%23000%27%3ES.%3C%2Ftext%3E%3C%2Fsvg%3E" />
 <title>solometro — 東京メトロ バリアフリールート</title>
 <!--
   solometro 公開版（単一ファイル版）
@@ -21,18 +21,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP"
 
 </style>
 <style>
-:root{--logo-ink:#3730a3;--logo-teal:#0d9488}
-@media (prefers-color-scheme:dark){:root{--logo-ink:#f3ede2;--logo-teal:#2dd4bf}}
 .solo-logo-header{max-width:42rem;margin:0 auto;padding:18px 12px 0}
-.solo-logo-header h1{margin:0;line-height:0}
-.solo-logo{height:40px;width:auto;display:block}
-.solo-logo text{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:44px;font-weight:800}
+.solo-logo-header h1{margin:0}
+.solo-logo-text{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:34px;font-weight:800;letter-spacing:-0.02em;line-height:1.15;color:#000}
+@media (prefers-color-scheme:dark){.solo-logo-text{color:#f3ede2}}
 .solo-suggest{max-height:min(54vh,380px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 </style>
 </head>
 <body>
 <header class="solo-logo-header">
-<h1><svg class="solo-logo" viewBox="0 8 226 46" role="img" aria-label="solometro" xmlns="http://www.w3.org/2000/svg"><text x="0" y="48" textLength="24" lengthAdjust="spacingAndGlyphs" fill="var(--logo-ink)">s</text><circle cx="43" cy="33" r="15" fill="none" stroke="var(--logo-teal)" stroke-width="4.5"/><circle cx="40.2" cy="14.7" r="3.2" fill="var(--logo-ink)"/><path d="M41.8 18.8 L40 33 L52.4 34.5 L55.6 45.9 M41.2 24.5 L49.5 28.8" fill="none" stroke="var(--logo-ink)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><text x="62" y="48" textLength="39" lengthAdjust="spacingAndGlyphs" fill="var(--logo-ink)">lo</text><text x="101" y="48" textLength="122" lengthAdjust="spacingAndGlyphs" fill="var(--logo-teal)">metro</text></svg></h1>
+<h1 class="solo-logo-text">Solo metro.</h1>
 </header>
 <div id="root"></div>
 <noscript><p style="padding:16px">このページはJavaScriptが必要です。</p></noscript>
