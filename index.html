@@ -1701,5 +1701,334 @@ Error generating stack: `+l.message+`
 })();
 
 </script>
+<style>
+/* 音声入力 (voice input): big one-hand mic buttons on the station fields. */
+.solo-voice-btn{
+  display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  width:56px;height:56px;min-width:56px;min-height:56px;flex-shrink:0;
+  border-radius:9999px;border:none;cursor:pointer;
+  background:var(--accent);color:var(--on-accent);
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+.solo-voice-btn:active{transform:scale(.96)}
+.solo-voice-btn svg{width:24px;height:24px;display:block}
+.solo-voice-btn .solo-voice-label{font-size:10px;font-weight:700;line-height:1.1;letter-spacing:.08em}
+.solo-voice-btn.is-listening{background:#d93a2b;color:#fff;animation:solo-voice-pulse 1.1s ease-out infinite}
+@keyframes solo-voice-pulse{
+  0%{box-shadow:0 0 0 0 rgba(217,58,43,.45)}
+  100%{box-shadow:0 0 0 18px rgba(217,58,43,0)}
+}
+@media (prefers-reduced-motion:reduce){
+  .solo-voice-btn.is-listening{animation:none;box-shadow:0 0 0 4px rgba(217,58,43,.4)}
+  .solo-voice-btn:active{transform:none}
+}
+.solo-voice-btn--search{width:52px;height:52px;min-width:52px;min-height:52px;margin-left:8px;vertical-align:middle}
+.solo-voice-status{
+  font-size:13px;font-weight:600;line-height:1.5;color:var(--accent);
+  padding:6px 4px 2px;
+}
+.solo-voice-status:empty{display:none}
+.solo-voice-status.is-error{color:#d93a2b}
+/* Bigger suggest rows: easier to tap with one hand. */
+.solo-suggest button{min-height:56px}
+</style>
+<script>
+/*
+ * 音声入力 (voice input) for the station fields.
+ *
+ * 電動車椅子は片手がジョイスティックで塞がるので、駅名は話して入れる。
+ * 出発・到着・駅検索の入力欄に大きなマイクボタンを足し、Web Speech API
+ * (ja-JP) で聞き取る。「永田町駅から」「溜池山王まで」のような言い方の
+ * 語尾は落として、候補が1つ／駅名そのものなら自動で確定する。
+ * 対応していないブラウザやマイクが使えないときは、その旨と
+ * キーボードのマイクボタンを使う代替案を表示する（行き止まりにしない）。
+ */
+(function () {
+  "use strict";
+
+  // 駅名そのものかどうかを判定するための一覧（このページの駅データと同じ137駅）。
+  var STATIONS = ["渋谷", "表参道", "外苑前", "青山一丁目", "赤坂見附", "溜池山王", "虎ノ門", "新橋", "銀座", "京橋", "日本橋", "三越前", "神田", "末広町", "上野広小路", "上野", "稲荷町", "田原町", "浅草", "荻窪", "南阿佐ケ谷", "新高円寺", "東高円寺", "新中野", "方南町", "中野富士見町", "中野新橋", "中野坂上", "西新宿", "新宿", "新宿三丁目", "新宿御苑前", "四谷三丁目", "四ツ谷", "国会議事堂前", "霞ケ関", "東京", "大手町", "淡路町", "御茶ノ水", "本郷三丁目", "後楽園", "茗荷谷", "新大塚", "池袋", "中目黒", "恵比寿", "広尾", "六本木", "神谷町", "虎ノ門ヒルズ", "日比谷", "東銀座", "築地", "八丁堀", "茅場町", "人形町", "小伝馬町", "秋葉原", "仲御徒町", "入谷", "三ノ輪", "南千住", "北千住", "中野", "落合", "高田馬場", "早稲田", "神楽坂", "飯田橋", "九段下", "竹橋", "門前仲町", "木場", "東陽町", "南砂町", "西葛西", "葛西", "浦安", "代々木上原", "代々木公園", "明治神宮前", "乃木坂", "赤坂", "二重橋前", "新御茶ノ水", "湯島", "根津", "千駄木", "西日暮里", "町屋", "和光市", "地下鉄成増", "地下鉄赤塚", "平和台", "氷川台", "小竹向原", "千川", "要町", "東池袋", "護国寺", "江戸川橋", "市ケ谷", "麴町", "永田町", "桜田門", "有楽町", "銀座一丁目", "新富町", "月島", "豊洲", "辰巳", "新木場", "半蔵門", "神保町", "水天宮前", "清澄白河", "住吉", "錦糸町", "押上", "目黒", "白金台", "白金高輪", "麻布十番", "六本木一丁目", "東大前", "本駒込", "駒込", "西ケ原", "王子", "王子神谷", "志茂", "赤羽岩淵", "雑司が谷", "西早稲田", "東新宿", "北参道"];
+  var STATION_SET = {};
+  STATIONS.forEach(function (name) { STATION_SET[name] = true; });
+
+  var TARGETS = [
+    { id: "route-from", label: "出発駅", route: true },
+    { id: "route-to", label: "到着駅", route: true },
+    { id: "station-search", label: "駅名", route: false }
+  ];
+
+  var MIC_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor" stroke="none"/>' +
+    '<path d="M5.5 11a6.5 6.5 0 0 0 13 0"/>' +
+    '<path d="M12 17.5V21"/><path d="M8.5 21h7"/></svg>';
+
+  var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  var current = null; // { rec, btn, status, labelEl, gotFinal, hadError, stopped }
+
+  function cleanTranscript(text) {
+    var t = String(text || "").replace(/[\s　、。・!！?？「」『』]/g, "");
+    t = t.replace(/^(出発|到着|行き先|目的地|駅名)は/, "");
+    // 「永田町駅から」「溜池山王まで行きたい」の語尾を落とす。
+    for (var i = 0; i < 3; i++) {
+      var next = t.replace(/(駅)?(から|まで|へ|に)?(行きたい|行く|お願いします|お願い)?$/, "");
+      if (!next || next === t) break;
+      t = next;
+    }
+    return t;
+  }
+
+  function setInputValue(input, value) {
+    var setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype, "value").set;
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function setStatus(status, message, isError) {
+    if (!status) return;
+    status.textContent = message || "";
+    status.className = "solo-voice-status" + (isError ? " is-error" : "");
+  }
+
+  function suggestOptions(input) {
+    var box = document.getElementById(input.id + "-suggest");
+    if (!box) return [];
+    return Array.prototype.slice.call(box.querySelectorAll("button"));
+  }
+
+  function optionName(button) {
+    var span = button.querySelector("span");
+    return span ? span.textContent.trim() : button.textContent.trim();
+  }
+
+  // 聞き取った駅名を入力欄へ入れる。駅名そのもの・候補1つなら自動確定、
+  // 複数候補ならサジェストを開いたままにしてタップで選べるようにする。
+  function applyResult(target, input, status, alternatives) {
+    var cleaned = alternatives.map(cleanTranscript).filter(Boolean);
+    if (!cleaned.length) {
+      setStatus(status, "聞き取れなかったよ。もう一度マイクを押して駅名を言ってね。", true);
+      return;
+    }
+    // 候補の中に駅名そのものがあればそれを優先する。
+    var value = cleaned[0];
+    for (var i = 0; i < cleaned.length; i++) {
+      if (STATION_SET[cleaned[i]]) { value = cleaned[i]; break; }
+    }
+    setInputValue(input, value);
+    // フォーカスするとキーボードが出て候補が隠れるので、focusin だけ送って
+    // サジェストを開く（React の onFocus が拾う）。
+    input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+
+    if (!target.route) {
+      setStatus(status, "「" + value + "」で検索したよ。");
+      return;
+    }
+    if (STATION_SET[value]) {
+      setStatus(status, target.label + "を「" + value + "」にしたよ。");
+      return;
+    }
+    var checkOptions = function (retried) {
+      var options = suggestOptions(input);
+      var exact = options.filter(function (b) { return optionName(b) === value; })[0];
+      if (exact) {
+        exact.click();
+        setStatus(status, target.label + "を「" + value + "」にしたよ。");
+      } else if (options.length === 1) {
+        var name = optionName(options[0]);
+        options[0].click();
+        setStatus(status, target.label + "を「" + name + "」にしたよ。");
+      } else if (options.length > 1) {
+        setStatus(status, "「" + value + "」の候補が出てるよ。タップで選んでね。");
+      } else if (!retried) {
+        // focusin だけで候補が開かなかったら、本当にフォーカスして開き直す。
+        input.focus();
+        setTimeout(function () { checkOptions(true); }, 300);
+      } else {
+        setStatus(status,
+          "「" + value + "」の候補が見つからなかったよ。もう一度言うか、文字で直してね。",
+          true);
+      }
+    };
+    setTimeout(function () { checkOptions(false); }, 300);
+  }
+
+  function stopCurrent() {
+    if (!current) return;
+    var session = current;
+    session.stopped = true;
+    try { session.rec.stop(); } catch (err) { /* already stopped */ }
+  }
+
+  function finishSession(session) {
+    if (current === session) current = null;
+    session.btn.classList.remove("is-listening");
+    session.btn.setAttribute("aria-pressed", "false");
+    session.labelEl.textContent = "音声";
+  }
+
+  function errorMessage(code) {
+    if (code === "not-allowed" || code === "service-not-allowed") {
+      return "マイクが使えなかったよ。ブラウザのマイク許可を確認するか、" +
+        "入力欄をタップしてキーボードのマイクボタンから話してね。";
+    }
+    if (code === "no-speech") {
+      return "聞き取れなかったよ。もう一度マイクを押して駅名を言ってね。";
+    }
+    if (code === "audio-capture") {
+      return "マイクが見つからなかったよ。入力欄をタップして" +
+        "キーボードのマイクボタンから話してね。";
+    }
+    if (code === "network") {
+      return "音声認識につながらなかったよ。電波のいい所でもう一度試すか、" +
+        "キーボードのマイクボタンから話してね。";
+    }
+    return "音声入力でエラーが出たよ。もう一度試すか、" +
+      "キーボードのマイクボタンから話してね。";
+  }
+
+  function startListening(target, input, btn, status, labelEl) {
+    if (current && current.btn === btn) { stopCurrent(); return; }
+    stopCurrent();
+
+    if (!Recognition) {
+      setStatus(status,
+        "このブラウザは音声入力に対応してないよ。入力欄をタップして、" +
+        "キーボードのマイクボタンから駅名を話してね。", true);
+      return;
+    }
+
+    var rec = new Recognition();
+    rec.lang = "ja-JP";
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+    rec.continuous = false;
+
+    var session = {
+      rec: rec, btn: btn, status: status, labelEl: labelEl,
+      gotFinal: false, hadError: false, stopped: false
+    };
+    current = session;
+    btn.classList.add("is-listening");
+    btn.setAttribute("aria-pressed", "true");
+    labelEl.textContent = "聞取中";
+    setStatus(status, "聞き取り中…駅名を言ってね（もう一度押すと止まるよ）");
+
+    rec.onresult = function (event) {
+      var interim = "";
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        var result = event.results[i];
+        if (result.isFinal) {
+          session.gotFinal = true;
+          var alternatives = [];
+          for (var j = 0; j < result.length; j++) {
+            alternatives.push(result[j].transcript);
+          }
+          applyResult(target, input, status, alternatives);
+        } else {
+          interim += result[0].transcript;
+        }
+      }
+      if (interim && !session.gotFinal) {
+        setStatus(status, "聞き取り中…「" + interim + "」");
+      }
+    };
+    rec.onerror = function (event) {
+      if (event.error === "aborted" && session.stopped) return;
+      session.hadError = true;
+      setStatus(status, errorMessage(event.error), true);
+    };
+    rec.onend = function () {
+      var wasCurrent = current === session;
+      finishSession(session);
+      if (wasCurrent && !session.gotFinal && !session.hadError && !session.stopped) {
+        setStatus(status,
+          "聞き取れなかったよ。もう一度マイクを押して駅名を言ってね。", true);
+      } else if (session.stopped && !session.gotFinal && !session.hadError) {
+        setStatus(status, "");
+      }
+    };
+
+    try {
+      rec.start();
+    } catch (err) {
+      session.hadError = true;
+      finishSession(session);
+      setStatus(status, errorMessage(""), true);
+    }
+  }
+
+  function addButton(target) {
+    var input = document.getElementById(target.id);
+    if (!input) return;
+    if (document.querySelector('[data-solo-voice-for="' + target.id + '"]')) return;
+
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "solo-voice-btn" + (target.route ? "" : " solo-voice-btn--search");
+    btn.setAttribute("data-solo-voice-for", target.id);
+    btn.setAttribute("aria-label", target.label + "を音声入力");
+    btn.setAttribute("aria-pressed", "false");
+    btn.title = target.label + "を音声入力";
+    btn.innerHTML = MIC_SVG + '<span class="solo-voice-label">音声</span>';
+    var labelEl = btn.querySelector(".solo-voice-label");
+
+    var status = document.createElement("div");
+    status.className = "solo-voice-status";
+    status.setAttribute("aria-live", "polite");
+    status.setAttribute("data-solo-voice-status-for", target.id);
+
+    if (target.route) {
+      // 出発／到着の行（ラベル＋入力欄）の中、入力欄の右に置く。
+      var row = input.parentNode;
+      var clearBtn = row.querySelector('button[aria-label$="駅を消す"]');
+      if (clearBtn) row.insertBefore(btn, clearBtn);
+      else row.appendChild(btn);
+      var wrapper = row.parentNode;
+      wrapper.parentNode.insertBefore(status, wrapper.nextSibling);
+    } else {
+      input.style.width = "calc(100% - 64px)";
+      input.style.display = "inline-block";
+      input.style.verticalAlign = "middle";
+      input.parentNode.insertBefore(btn, input.nextSibling);
+      btn.parentNode.insertBefore(status, btn.nextSibling);
+    }
+
+    btn.addEventListener("click", function () {
+      startListening(target, input, btn, status, labelEl);
+    });
+  }
+
+  var scanning = false;
+  function scan() {
+    if (scanning || !document.body) return;
+    scanning = true;
+    try {
+      TARGETS.forEach(addButton);
+    } catch (err) {
+      if (window.console) console.error("音声入力:", err);
+    } finally {
+      scanning = false;
+    }
+  }
+
+  var queued = false;
+  function queueScan() {
+    if (queued) return;
+    queued = true;
+    setTimeout(function () { queued = false; scan(); }, 30);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", scan);
+  } else {
+    scan();
+  }
+  new MutationObserver(queueScan).observe(document.documentElement, {
+    childList: true, subtree: true
+  });
+})();
+</script>
 </body>
 </html>
